@@ -70,3 +70,21 @@ def test_time_validity():
     tstamp = datetime(2022, 6, 28, 23, 35, 00, tzinfo=timezone.utc)
     assert jdb.dir1.at(tstamp).data == 1
     assert jdb.dir1.at(tstamp, r"^file3.*", "all").data == 1
+
+
+def test_police():
+    jdb = JsonDB(testdb)
+
+    # dir1 has a .jsonl and an unreferenced file
+    unreferenced = jdb["dir1"].police()
+    assert "unreferenced.json" in unreferenced
+    assert "file3.json" not in unreferenced
+    assert "file5.json" not in unreferenced
+
+    # directory with no .jsonl
+    with pytest.raises(RuntimeError):
+        jdb["dir1"]["dir2"].police()
+
+    # top-level directory has no .jsonl either
+    with pytest.raises(RuntimeError):
+        jdb.police()

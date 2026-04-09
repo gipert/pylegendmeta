@@ -8,7 +8,7 @@ from glob import glob
 from pathlib import Path
 from typing import Any, Iterator
 
-from legendmeta.catalog import Catalog, Props
+from legendmeta.catalog import Catalog, Props, PropsStream
 
 log = logging.getLogger(__name__)
 
@@ -138,6 +138,43 @@ class JsonDB:
                     )
 
         return db_ptr._store[item_id]
+
+    def police(self) -> list[str]:
+        """Check for JSON files not referenced in the validity file.
+
+        Scans the directory for ``.json`` files and checks them against the
+        entries in the ``.jsonl`` validity file. Returns a list of ``.json``
+        file names (relative to this directory) that are not referenced.
+
+        Returns
+        -------
+        list of str
+            Unreferenced ``.json`` file names.
+
+        Raises
+        ------
+        RuntimeError
+            If no ``.jsonl`` validity file is found in this directory.
+        """
+        jsonl_files = list(self.path.glob("*.jsonl"))
+        if len(jsonl_files) == 0:
+            raise RuntimeError("no .jsonl file found")
+
+        # collect all referenced files from all .jsonl validity files
+        referenced = set()
+        for jsonl_file in jsonl_files:
+            for props in PropsStream.read_from(str(jsonl_file)):
+                apply = props.get("apply", [])
+                if isinstance(apply, list):
+                    referenced.update(apply)
+                else:
+                    referenced.add(apply)
+
+        # collect all .json files in this directory (non-recursive)
+        all_json = {f.name for f in self.path.glob("*.json")}
+
+        unreferenced = sorted(all_json - referenced)
+        return unreferenced
 
     def __getattr__(self, name: str) -> JsonDB | AttrsDict:
         try:
